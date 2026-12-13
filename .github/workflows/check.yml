@@ -20,5 +20,12 @@ jobs:
       - run: pnpm test
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm check:browser
+      - name: Cache registry metadata for the offline consumer proof
+        run: |
+          metadata=$(mktemp -d)
+          trap 'rm -rf "$metadata"' EXIT
+          cp package.json pnpm-workspace.yaml "$metadata/"
+          cd "$metadata"
+          pnpm install --lockfile-only --ignore-scripts
       - run: pnpm proof
       - run: RUN_DIR="$RUNNER_TEMP/frameledger" pnpm lab smoke smooth
