@@ -1,0 +1,34 @@
+{
+  "name": "frameledger",
+  "version": "0.1.0",
+  "type": "module",
+  "license": "MIT",
+  "packageManager": "pnpm@12.29.0",
+  "files": [
+    "dist",
+    "LAB.md"
+  ],
+  "sideEffects": false,
+  "exports": {
+    ".": "./dist/index.js",
+    "./overlay": "./dist/overlay.js"
+  },
+  "scripts": {
+    "build": "tsc",
+    "test": "vitest run --config vitest.config.js --maxWorkers=1",
+    "check:browser": "node lab/check.mjs",
+    "proof": "node lab/proof.mjs",
+    "lab": "node lab/run.mjs"
+  },
+  "devDependencies": {
+    "@sveltejs/adapter-static": "4.0.1",
+    "@sveltejs/kit": "3.5.2",
+    "@sveltejs/vite-plugin-svelte": "^7.3.3",
+    "playwright": "1.65.2",
+    "prettier": "3.10.2",
+    "svelte": "5.61.0",
+    "typescript": "^6.0.3",
+    "vite": "8.4.2",
+    "vitest": "^5.1.2"
+  }
+}

@@ -1,0 +1,45 @@
+import type { Meter } from "./index.js";
+export function attach(meter: Meter) {
+  const host = document.createElement("aside");
+  host.setAttribute(
+    "aria-label",
+    "Frameledger: local callback and interaction timing",
+  );
+  host.style.cssText =
+    "all:initial;position:fixed;right:8px;bottom:8px;z-index:2147483647;pointer-events:none;max-width:calc(100vw - 16px)";
+  const panel = document.createElement("div");
+  panel.style.cssText =
+    "box-sizing:border-box;width:35ch;max-width:100%;padding:6px 10px;background:#172422;color:#f3faf6;border-left:3px solid #84d2bb;font:12px/18px ui-monospace,monospace;white-space:pre-line;font-variant-numeric:tabular-nums";
+  host.attachShadow({ mode: "open" }).append(panel);
+  document.body.append(host);
+  function paint() {
+    const s = meter.summary();
+    const input = !s.events
+      ? "Input unavailable"
+      : s.lower === null
+        ? "No discrete actions"
+        : "≥104 ms: " +
+          s.lower.toFixed(0) +
+          "–" +
+          s.upper!.toFixed(0) +
+          "% · " +
+          s.unknown +
+          " unknown";
+    panel.textContent = !s.active
+      ? "Paused · no active sample"
+      : s.invalid
+        ? "Invalid · restart capture"
+        : "Max gap " +
+          (s.count ? s.maxGap.toFixed(1) + " ms" : "—") +
+          " · " +
+          s.count +
+          " gaps\n" +
+          input;
+  }
+  paint();
+  const id = setInterval(paint, 500);
+  return () => {
+    clearInterval(id);
+    host.remove();
+  };
+}
