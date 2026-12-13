@@ -1,4 +1,5 @@
 export const limit = 20000;
+const captureBytes = 1024 + limit * 32 * (1 + 3 + 6 + 5 + 2);
 type Frame = [number, number, number | null, number | null, number | null];
 type Receipt = [number, number, number];
 type Entry = [number, number, number, number, number, number];
@@ -11,6 +12,7 @@ export function blank(planned = 0) {
     planned,
     events: false,
     loss: false,
+    historyDrops: 0,
     overflow: 0,
     invalid: false,
     ticks: [] as number[],
@@ -26,7 +28,7 @@ export function blank(planned = 0) {
 }
 export type Capture = ReturnType<typeof blank>;
 export function parse(json: string): Capture {
-  if (json.length > 4_000_000) throw RangeError();
+  if (json.length > captureBytes) throw RangeError();
   const r = JSON.parse(json);
   const num = (x: number) =>
     Number.isFinite(x) && x >= 0 && x <= Number.MAX_SAFE_INTEGER;
@@ -42,7 +44,9 @@ export function parse(json: string): Capture {
     !int(r.planned, 200) ||
     ![r.events, r.loss, r.invalid].every((x) => typeof x === "boolean") ||
     ![r.tasks, r.frames].every((x) => x === null || int(x, 1e9)) ||
-    ![r.overflow, r.intents, r.completed].every((x) => int(x, 1e9)) ||
+    ![r.historyDrops, r.overflow, r.intents, r.completed].every((x) =>
+      int(x, 1e9),
+    ) ||
     !array(
       r.longFrames,
       (x) =>
@@ -136,7 +140,7 @@ export function motion(ticks: number[], start: number, end: number, T: number) {
   };
 }
 export function scoreMotion(json: string) {
-  if (json.length > 5_000_000) throw RangeError();
+  if (json.length > captureBytes + limit * 64 + 1024) throw RangeError();
   const record = JSON.parse(json);
   if (!record || Object.keys(record).length !== 6)
     throw Error("Invalid motion record");
@@ -251,6 +255,7 @@ export function actions(r: Capture) {
     unknown = n - observed;
   return {
     groups,
+    unresolved,
     observed,
     slow,
     censored,

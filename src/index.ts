@@ -17,6 +17,16 @@ export function start(planned?: number) {
     gap = 0,
     previous: number | undefined;
   let epoch = performance.now();
+  const rolling = planned === undefined;
+  let ledgerStart = epoch;
+  function resetInputs(t: number) {
+    ledgerStart = t;
+    ordinal = 0;
+    r.planned = 0;
+    r.receipts = [];
+    r.entries = [];
+    ids.clear();
+  }
   const live = new AbortController(),
     ids = new Map<number, number>();
   const drains: (() => void)[] = [];
@@ -25,16 +35,26 @@ export function start(planned?: number) {
   };
   function append<T>(a: T[], x: T) {
     if (a.length < limit) a.push(x);
-    else overflow();
+    else if (!rolling) overflow();
+    else if (a === r.receipts || a === r.entries)
+      resetInputs(performance.now());
+    else {
+      a.splice(0, limit / 2);
+      a.push(x);
+    }
   }
   function tick(t: number) {
     if (!active) return;
     if (t >= epoch) {
       if (previous !== undefined) {
-        if (t <= previous) r.invalid = true;
-        gap = t - previous;
+        if (t <= previous) {
+          if (rolling) r.ticks = [];
+          else r.invalid = true;
+          gap = 0;
+        } else gap = t - previous;
       }
       previous = t;
+      if (rolling && r.ticks.length >= 241) r.ticks.splice(0, 120);
       append(r.ticks, t - epoch);
     }
     frame = requestAnimationFrame(tick);
@@ -42,6 +62,10 @@ export function start(planned?: number) {
   function input(e: Event) {
     if (!active || !e.isTrusted || e.timeStamp < epoch || planned === 0) return;
     const k = kinds.indexOf(e.type);
+    if (rolling) {
+      if (k >= 3) return;
+      if (ordinal >= 200) resetInputs(e.timeStamp);
+    }
     if (
       k === 3 &&
       ((e as KeyboardEvent).repeat || (e as KeyboardEvent).isComposing)
@@ -67,7 +91,8 @@ export function start(planned?: number) {
       const observer = new PerformanceObserver(
         (list, _, info?: { droppedEntriesCount?: number }) => {
           if (!active) return;
-          if (type === "event" && info?.droppedEntriesCount) r.loss = true;
+          if (type === "event" && info?.droppedEntriesCount)
+            r.historyDrops = Math.min(1e9, info.droppedEntriesCount);
           consume(list.getEntries());
         },
       );
@@ -75,8 +100,13 @@ export function start(planned?: number) {
         type === "event" ? { type, durationThreshold: 16 } : { type };
       observer.observe(config);
       drains.push(() => {
-        consume(observer.takeRecords());
-        observer.disconnect();
+        try {
+          consume(observer.takeRecords());
+        } catch {
+          if (type === "event") r.loss = true;
+        } finally {
+          observer.disconnect();
+        }
       });
       return true;
     } catch {
@@ -87,6 +117,7 @@ export function start(planned?: number) {
     if (disposed || active || document.hidden || !document.hasFocus()) return;
     r = blank(planned);
     epoch = performance.now();
+    ledgerStart = epoch;
     ids.clear();
     ordinal = gap = 0;
     previous = undefined;
@@ -98,10 +129,17 @@ export function start(planned?: number) {
       observe("event", (entry) => {
         const e = entry as PerformanceEventTiming,
           k = kinds.indexOf(e.name);
-        if (k < 0 || !e.interactionId) return;
+        if (
+          k < 0 ||
+          !e.interactionId ||
+          e.startTime < ledgerStart ||
+          (rolling && k >= 3)
+        )
+          return;
         if (!ids.has(e.interactionId)) {
           if (ids.size >= limit) {
-            overflow();
+            if (rolling) resetInputs(performance.now());
+            else overflow();
             return;
           }
           ids.set(e.interactionId, ids.size + 1);
@@ -165,7 +203,8 @@ export function start(planned?: number) {
       passive: true,
     });
   }
-  for (const kind of kinds) listen(window, kind, input);
+  for (const kind of rolling ? kinds.slice(0, 3) : kinds)
+    listen(window, kind, input);
   for (const type of ["pagehide", "blur"]) listen(window, type, interrupt);
   listen(document, "freeze", interrupt);
   for (const type of ["pageshow", "focus"]) listen(window, type, resume);
@@ -201,6 +240,8 @@ export function start(planned?: number) {
         worst = Math.max(worst, tail[i] - tail[i - 1]);
       return {
         active,
+        planned,
+        loss: r.loss,
         invalid: r.invalid || !!r.overflow,
         gap,
         maxGap: worst,
@@ -213,8 +254,8 @@ export function start(planned?: number) {
       if (disposed) throw Error("Already disposed");
       halt();
       live.abort();
-      disposed = true;
       const result = parse(JSON.stringify(r));
+      disposed = true;
       r = blank();
       return result;
     },

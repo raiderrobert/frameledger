@@ -1,5 +1,7 @@
+import { verifyPreview } from "./stamp.mjs";
 import { session, open } from "./browser.mjs";
-import { probe, reference, gaps } from "./probe.mjs";
+import { report, diagnostics } from "./report.mjs";
+import { probe, reference, gaps, agrees } from "./probe.mjs";
 import { actions, scoreMotion, cadence, parse } from "../dist/index.js";
 import { execFileSync } from "node:child_process";
 import { writeFileSync, mkdirSync, readFileSync, realpathSync } from "node:fs";
@@ -25,7 +27,8 @@ if (
   cells.some((c) => ![...controls, ...work].includes(c))
 )
   throw Error("Unknown protocol");
-const short = kind === "smoke",
+const short =
+    kind === "smoke" || (kind === "diagnostic" && process.env.PILOT === "1"),
   full = kind === "matrix",
   free = kind === "diagnostic";
 const hz = Number(process.env.HZ ?? 60);
@@ -37,6 +40,7 @@ if (
   realpathSync(resolve(out, "..")).startsWith(process.cwd())
 )
   throw Error("Choose a new RUN_DIR outside the repository");
+if (kind !== "control") verifyPreview();
 mkdirSync(out, { mode: 0o700 });
 function save(name, value) {
   writeFileSync(resolve(out, name + ".json"), JSON.stringify(value), {
@@ -52,6 +56,7 @@ save("manifest", {
   cells,
   hz,
   protocol: 1,
+  short,
   orders,
   seed: 4107,
   driver: createRequire(import.meta.url)("playwright/package.json").version,
@@ -61,6 +66,7 @@ save("manifest", {
   dirty: !!git("status", "--porcelain"),
   lock: sha(readFileSync("pnpm-lock.yaml")),
   headed: !!process.env.HEADED,
+  fullChromium: !!process.env.FULL_CHROMIUM,
   viewport: [1280, 800],
   dpr: 1,
   input: "Playwright",
@@ -104,7 +110,15 @@ async function calibration(page) {
     return ticks.slice(11).map((x, i) => x - ticks[i + 10]);
   });
 }
-async function measure(page, mode, cell) {
+async function measure(page, mode, cell, progress) {
+  Object.assign(progress, {
+    sends: [],
+    completed: [],
+    pre: [],
+    state: null,
+    p: null,
+    r: null,
+  });
   const moving = ["smooth", "janky", "canvas", "list"].includes(cell),
     control = controls.includes(cell),
     drawing = cell === "canvas",
@@ -137,9 +151,10 @@ async function measure(page, mode, cell) {
     },
     { cell, from, seconds },
   );
-  const sends = [],
+  const sends = progress.sends,
     pending = [],
-    completed = [];
+    completed = progress.completed;
+  progress.pre = pre;
   for (let i = 0; i < n; i++) {
     await wait(start + i * step);
     if (moving && control) continue;
@@ -184,6 +199,7 @@ async function measure(page, mode, cell) {
       r: window.localMeter?.finish(),
     };
   });
+  Object.assign(progress, { state, p, r, from, end, origin });
   const post = free ? [] : await calibration(page);
   if (r) parse(JSON.stringify(r));
   const T = cadence(pre, post, 1000 / hz);
@@ -193,28 +209,28 @@ async function measure(page, mode, cell) {
     completed.every(Number.isFinite) &&
     sends.filter((t, i) => Math.abs(t - i * step) > 20).length <=
       sends.length * 0.01;
-  const progress = state.progress.map((x) => x[1]);
+  const positions = state.progress.map((x) => x[1]);
   const correctness = moving
     ? wheel
       ? Math.abs(state.scroll - 160000) <= 32 &&
-        Math.max(...progress) >= 5000 + Math.floor(n / 8) - 1
+        Math.max(...positions) >= 5000 + Math.floor(n / 8) - 1
       : drawing
         ? state.x === 0 &&
           state.revision > 1 &&
-          Math.max(...progress) >= n / 4 - 5 &&
-          progress.some((x) => Math.abs(x - n / 8) <= 5)
+          Math.max(...positions) >= n / 4 - 5 &&
+          positions.some((x) => Math.abs(x - n / 8) <= 5)
         : true
     : state.receipts.length === n &&
       state.ready.length === n &&
       state.next.length === n &&
       state.ready.every(
-        ([t, side, len, hidden, scroll, content], i) =>
+        ([t, side, len, hidden, scroll, content, selected], i) =>
           t < from + (i + 1) * step &&
           t >= state.receipts[i] &&
           len > 0 &&
           content &&
           (cell !== "click" || hidden === (i % 2 === 0)) &&
-          (cell !== "key" || scroll === 32 * (i + 1)) &&
+          (cell !== "key" || (scroll === 32 * (i + 1) && selected === i + 1)) &&
           (cell !== "spa" || side === (i + 1) % 2),
       ) &&
       (cell !== "key" || state.scroll === 32 * n) &&
@@ -222,9 +238,7 @@ async function measure(page, mode, cell) {
   const ref = free
     ? null
     : moving
-      ? T
-        ? gaps(p.times, from, end, T)
-        : null
+      ? gaps(p.times, from, end, T)
       : reference(p, state.receipts, n);
   const own =
     !r || free
@@ -243,22 +257,11 @@ async function measure(page, mode, cell) {
             )
           : null
         : actions(r);
-  const agree =
-    !r ||
-    free ||
-    !!(
-      ref &&
-      own &&
-      (moving
-        ? Math.abs(ref.excess - own.excess) < 1e-6 &&
-          ref.count === own.count &&
-          Math.abs(ref.max - own.max) < 1e-6
-        : ref.values.every(
-            (v, i) =>
-              v ===
-              (own.groups.find((g) => g.ordinal === i + 1)?.duration ?? null),
-          ))
-    );
+  const agree = free
+    ? null
+    : ["B", "C"].includes(mode)
+      ? !!r && agrees(ref, own, moving, r)
+      : true;
   const watchdog =
     !free && moving && !p.times.some((t) => t >= end && t <= end + 5000);
   const overlaps =
@@ -269,21 +272,28 @@ async function measure(page, mode, cell) {
             (t, i) => t > a && p.times[i - 1] < b && t - p.times[i - 1] >= 80,
           ),
         ).length;
-  const valid = !!(
-    driver &&
-    T &&
-    !p?.invalid &&
-    !r?.invalid &&
-    !r?.overflow &&
-    ref &&
-    !watchdog &&
-    (moving || (p.supported && !p.lost && !ref.unresolved))
-  );
+  const valid = free
+    ? driver &&
+      correctness &&
+      !r?.invalid &&
+      !r?.overflow &&
+      (!["B", "C"].includes(mode) || !!r)
+    : !!(
+        driver &&
+        correctness &&
+        T &&
+        !p?.invalid &&
+        !r?.invalid &&
+        !r?.overflow &&
+        ref &&
+        !watchdog &&
+        (moving || (p.supported && !p.lost && !r?.loss && !ref.unresolved))
+      );
   const controlOK =
     !control || free
       ? null
       : cell === "smooth"
-        ? ref?.excess <= 2
+        ? !!T && ref?.excess <= 2
         : cell === "janky"
           ? overlaps >= seconds * 0.9
           : cell === "fast"
@@ -300,6 +310,8 @@ async function measure(page, mode, cell) {
     agree,
     controlOK,
     overlaps,
+    raw:
+      moving && ref ? { p95: ref.p95, max: ref.max, count: ref.count } : null,
     score: T ? (ref?.excess ?? ref?.slow) : null,
     unknown: ref?.unknown,
     max: ref?.max ?? ref?.worst,
@@ -349,7 +361,7 @@ async function recordTrace(browser) {
     return { events, duration, lost };
   };
 }
-async function run(mode, cell, id) {
+async function run(mode, cell, id, progress) {
   let result;
   await session(mode, async (page, browser) => {
     const cdp = await browser.newBrowserCDPSession();
@@ -362,24 +374,39 @@ async function run(mode, cell, id) {
       hardware,
       backend: hardware ? "accelerated" : "software-or-unknown",
     };
+    progress.environment = environment;
+    progress.stage = "opening";
     await open(page, mode);
-    if (full || free || (kind === "control" && process.env.QUALIFY)) {
+    const timed = async () => {
+      let deadline;
+      progress.stage = "measuring";
+      return Promise.race([
+        measure(page, mode, cell, progress),
+        new Promise((_, reject) => {
+          deadline = setTimeout(
+            () => reject(Error("Workload timeout")),
+            125000,
+          );
+        }),
+      ]).finally(() => clearTimeout(deadline));
+    };
+    if (
+      full ||
+      (free && !short) ||
+      (kind === "control" && process.env.QUALIFY)
+    ) {
       for (let i = 0; i < 2; i++)
-        save(id + "-warm" + i, {
-          environment,
-          ...(await measure(page, mode, cell)),
-        });
+        save(id + "-warm" + i, { environment, ...(await timed()) });
     }
     const finish =
       free && process.env.TRACE === "1" ? await recordTrace(browser) : null;
-    let deadline;
-    const sample = await Promise.race([
-      measure(page, mode, cell),
-      new Promise((_, reject) => {
-        deadline = setTimeout(() => reject(Error("Workload timeout")), 125000);
-      }),
-    ]).finally(() => clearTimeout(deadline));
-    if (finish) sample.diagnosticTrace = await finish();
+    const sample = await timed();
+    if (finish) {
+      sample.diagnosticTrace = await finish();
+      sample.result.valid &&=
+        !sample.diagnosticTrace.lost && sample.diagnosticTrace.events > 0;
+    }
+    if (free || cell === "spa") sample.result.endpoints = diagnostics(sample);
     result = sample.result;
     save(id, { environment, ...sample });
     console.log(JSON.stringify({ id, ...environment, ...result }));
@@ -400,17 +427,29 @@ for (
       const rows = [];
       for (const mode of order) {
         const id = [cell, b, attempt, mode].join("-");
+        const progress = { stage: "setup" };
         try {
-          rows.push(await run(mode, cell, id));
+          rows.push(await run(mode, cell, id, progress));
         } catch (e) {
-          save(id + "-failure", { failed: true });
-          throw e;
+          const problem =
+            progress.stage === "measuring" || /crash/i.test(e.message)
+              ? "workload"
+              : "environment";
+          save(id + "-failure", { failed: true, kind: problem, progress });
+          console.error(JSON.stringify({ id, problem }));
+          failed = true;
+          break;
         }
       }
+      if (rows.length !== order.length) break;
       if (
         rows.some(
           (x) =>
-            x.watchdog || (x.driver && !x.correctness) || (x.valid && !x.agree),
+            x.watchdog ||
+            (x.driver && !x.correctness) ||
+            (x.valid && x.agree === false) ||
+            (kind === "control" && (!x.controlOK || !x.valid)) ||
+            (free && !x.valid),
         )
       )
         failed = true;
@@ -425,5 +464,14 @@ for (
       retries[cell] = (retries[cell] ?? 0) + 1;
     }
   }
+}
+if (kind === "control" && !cellArg) {
+  const output = report(out);
+  if (
+    process.env.QUALIFY
+      ? !output.controls
+      : !(output.cells.janky[0]?.score - output.cells.smooth[0]?.score >= 5)
+  )
+    failed = true;
 }
 if (failed) process.exitCode = 1;

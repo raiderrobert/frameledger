@@ -35,15 +35,43 @@ export function install(side, goto) {
       "leaf ".repeat(1 + Math.floor(random() * 10)) +
       (i % 3 ? "" : " • new"),
   );
+  const filtered = items.filter((x) => x.endsWith(" • new"));
   const shapes = Array.from({ length: 2000 }, () => [
     random() * 1000,
     random() * 600,
     random() * 24,
   ]);
+  let last = -1;
   function render() {
     const first = Math.floor(list.scrollTop / 32);
+    if (last === first) return;
+    last = first;
     rows.style.transform = "translateY(" + first * 32 + "px)";
-    rows.textContent = items.slice(first, first + 20).join("\n");
+    const visible = state.cell === "key" ? filtered : items;
+    rows.replaceChildren(
+      ...visible.slice(first, first + 20).map((text, index) => {
+        const row = document.createElement("div");
+        row.style.height = "32px";
+        row.textContent = text;
+        if (text.endsWith(" • new")) {
+          row.textContent = text.slice(0, -6);
+          const badge = document.createElement("strong");
+          badge.textContent = "New";
+          badge.style.color = "#175343";
+          row.append(badge);
+        }
+        if (state.cell === "key") {
+          row.setAttribute("role", "option");
+          row.setAttribute(
+            "aria-selected",
+            String(first + index === state.selected),
+          );
+          if (first + index === state.selected)
+            row.style.background = "#cfeadd";
+        }
+        return row;
+      }),
+    );
     if (state.progress.length < 3000)
       state.progress.push([performance.now(), first]);
   }
@@ -82,6 +110,7 @@ export function install(side, goto) {
       list.hidden,
       list.scrollTop,
       rows.textContent.startsWith(side ? "Birch " : "Maple "),
+      state.selected,
     ]);
     requestAnimationFrame(() => state.next.push(performance.now()));
   }
@@ -99,6 +128,10 @@ export function install(side, goto) {
     )
       return;
     if ((state.cell === "key") !== (e.type === "keydown")) return;
+    if (state.cell === "key") {
+      if (e.key !== "ArrowDown") return;
+      e.preventDefault();
+    }
     state.receipts.push(e.timeStamp);
     const n = state.receipts.length;
     if (state.cell === "spa") {
@@ -109,7 +142,8 @@ export function install(side, goto) {
     if (state.cell === "delayed" && n % 5 === 0) stall(160);
     if (state.cell === "moderate") stall(64);
     if (state.cell === "key") {
-      list.scrollTop += 32;
+      state.selected = n;
+      list.scrollTop = n * 32;
       render();
     } else if (state.cell === "click") list.hidden = n % 2 === 1;
     q("#state").textContent = String(n);
@@ -142,6 +176,7 @@ export function install(side, goto) {
     clearTimeout(timer);
     Object.assign(state, {
       cell,
+      selected: 0,
       receipts: [],
       ready: [],
       next: [],
@@ -150,6 +185,9 @@ export function install(side, goto) {
       x: 0,
       revision: 0,
     });
+    last = -1;
+    if (cell === "key") list.setAttribute("role", "listbox");
+    else list.removeAttribute("role");
     list.hidden = !["key", "list", "click", "spa"].includes(cell);
     canvas.hidden = cell !== "canvas";
     list.scrollTop = cell === "list" ? 160000 : 0;

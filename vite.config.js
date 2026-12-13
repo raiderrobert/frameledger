@@ -1,3 +1,4 @@
+import { frameledger } from "frameledger/vite";
 import config from "./lab/config.js";
 import { sveltekit } from "@sveltejs/kit/vite";
 import { appendFileSync, readFileSync } from "node:fs";
@@ -21,6 +22,7 @@ const audit = {
       if (chunk.type === "chunk") {
         for (const id of Object.keys(chunk.modules)) {
           if (
+            id.includes("/node_modules/frameledger/") ||
             id.startsWith(process.cwd() + "/dist/") ||
             id.startsWith(process.cwd() + "/src/")
           )
@@ -39,7 +41,13 @@ const audit = {
 };
 export default {
   plugins: [
-    ...(process.env.BASELINE ? [] : [inject]),
+    ...(process.env.BASELINE
+      ? []
+      : [
+          process.env.CONSUMER
+            ? frameledger("lab/routes/+layout.svelte")
+            : inject,
+        ]),
     sveltekit(config.kit),
     audit,
   ],

@@ -4,9 +4,14 @@ import { compare, assessControls } from "../lab/report.mjs";
 it("does not impute censored actions or ignore unresolved groups", () => {
   const p = {
     supported: true,
+    witnesses: [
+      [0, 21],
+      [2, 23],
+      [2, 46],
+    ],
     events: [
-      [3, true, 23, 40],
-      [3, false, 21, 112],
+      [3, 2, 23, 40],
+      [3, 0, 21, 112],
     ],
   };
   expect(reference(p, [23, 46], 2)).toMatchObject({
@@ -14,7 +19,7 @@ it("does not impute censored actions or ignore unresolved groups", () => {
     upper: 100,
     worst: 112,
   });
-  p.events.push([9, false, 44, 24]);
+  p.events.push([9, 1, 44, 24]);
   expect(reference(p, [23, 46], 2).unknown).toBe(2);
   expect(gaps([0, 10, 30, 70], 20, 50, 10)?.excess).toBeCloseTo(
     (100 * 20) / 30,
@@ -44,7 +49,9 @@ it("requires three controls and the motion delta on each repeat", () => {
     score: [1, 6, 0, 8][i],
   }));
   expect(assessControls(ok)).toBe(false);
-  expect(assessControls([...ok, ...ok, ...ok])).toBe(true);
+  const repeats = () =>
+    [0, 1, 2].flatMap((block) => ok.map((x) => ({ ...x, block })));
+  expect(assessControls(repeats())).toBe(true);
   ok[1].score = 5;
-  expect(assessControls([...ok, ...ok, ...ok])).toBe(false);
+  expect(assessControls(repeats())).toBe(false);
 });

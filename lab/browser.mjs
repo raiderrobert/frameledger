@@ -9,7 +9,10 @@ export async function session(mode, run) {
   let browser;
   try {
     if (dev) await server.listen();
-    browser = await chromium.launch({ headless: !process.env.HEADED });
+    browser = await chromium.launch({
+      headless: !process.env.HEADED,
+      channel: process.env.FULL_CHROMIUM ? "chromium" : undefined,
+    });
     const page = await browser.newPage({
       viewport: { width: 1280, height: 800 },
       deviceScaleFactor: 1,
@@ -37,7 +40,7 @@ export async function session(mode, run) {
   }
 }
 export async function open(page, mode) {
-  await page.goto("http://127.0.0.1:43831/?meter=C");
+  await page.goto("http://127.0.0.1:43831/");
   await page.bringToFront();
   await page.waitForFunction(
     (m) => !!window.prepare && (!["B", "C"].includes(m) || !!window.localMeter),

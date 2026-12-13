@@ -2,6 +2,7 @@ import { session, open } from "./browser.mjs";
 import { probe, reference } from "./probe.mjs";
 import { actions, parse } from "../dist/index.js";
 import assert from "node:assert/strict";
+const panel = '[aria-label^="Frameledger:"]';
 await session("C", async (page, _, server) => {
   page.on("pageerror", (e) => console.error(e.message));
   page.on("console", (e) => {
@@ -13,7 +14,7 @@ await session("C", async (page, _, server) => {
     document.querySelector("#action").textContent = "planted-secret";
     for (let i = 0; i < 20; i++) window.localMeter.begin();
   });
-  assert.equal(await page.locator("aside").count(), 1);
+  assert.equal(await page.locator(panel).count(), 1);
   await page.evaluate(() => {
     window.prepare("moderate");
     window.localMeter.begin(1);
@@ -31,13 +32,18 @@ await session("C", async (page, _, server) => {
     b = reference(p, receipts, 1);
   console.log({ moderate: a.worst, reference: b.worst });
   assert(a.worst >= 56 && a.worst < 104 && a.worst === b.worst);
-  assert.equal(await page.locator("aside").count(), 0);
+  assert.equal(await page.locator(panel).count(), 0);
   await page.evaluate(() => {
     window.prepare("smooth");
     window.localMeter.begin(0);
     window.schedule(performance.now() + 200, 1, 1100);
   });
   await page.waitForTimeout(1600);
+  assert.match(
+    await page.locator(panel).locator("div").innerText(),
+    /Motion only/,
+  );
+  const normalHeight = (await page.locator(panel).boundingBox()).height;
   const t = await page.evaluate(() => window.localMeter.finish().ticks);
   assert(t.some((x, i) => x - t[i - 1] > 1000));
   await page.evaluate(() => {
@@ -49,6 +55,9 @@ await session("C", async (page, _, server) => {
       new PageTransitionEvent("pageshow", { persisted: true }),
     );
   });
+  await page.waitForTimeout(550);
+  assert.match(await page.locator(panel).locator("div").innerText(), /Invalid/);
+  assert.equal((await page.locator(panel).boundingBox()).height, normalHeight);
   assert(await page.evaluate(() => window.localMeter.finish().invalid));
   const lifecycle = await page.context().newCDPSession(page);
   await page.evaluate(() => {
@@ -101,6 +110,9 @@ await session("C", async (page, _, server) => {
   });
   await page.keyboard.press("ArrowDown");
   assert.equal(await page.locator("#list").evaluate((el) => el.scrollTop), 32);
+  assert.equal(await page.locator('[aria-selected="true"]').count(), 1);
+  assert.equal(await page.locator("#rows > div").count(), 20);
+  assert.equal(await page.locator("#rows strong").count(), 20);
   await page.evaluate(() => window.prepare("click"));
   await page.mouse.click(80, 44);
   assert(await page.locator("#list").isHidden());
@@ -124,7 +136,7 @@ await session("C", async (page, _, server) => {
   const before = await page.evaluate(() => {
     window.localMeter.begin();
     window.testPrior = window.localMeter;
-    return document.querySelectorAll("aside").length;
+    return document.querySelectorAll('[aria-label^="Frameledger:"]').length;
   });
   assert.equal(before, 1);
   const layout = await server.moduleGraph.getModuleByUrl(
@@ -140,7 +152,7 @@ await session("C", async (page, _, server) => {
     undefined,
     { timeout: 5000 },
   );
-  assert.equal(await page.locator("aside").count(), 1);
+  assert.equal(await page.locator(panel).count(), 1);
   await page.evaluate(() => {
     Object.defineProperty(window, "PerformanceObserver", { value: undefined });
     window.localMeter.begin(1);

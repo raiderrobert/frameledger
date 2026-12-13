@@ -19,7 +19,7 @@ function build(baseline) {
       graph.some((x) => x.includes("nodes/")),
   );
   const sentinel =
-    /localMeter|Frameledger:|frameledger\.json|\/lab\/mount\.js|\.\/dist\/(index|overlay|core)\.js|≥104 ms:/;
+    /__flMeter|frameledger-local|node_modules\/frameledger|localMeter|Frameledger:|frameledger\.json|\/lab\/mount\.js|\.\/dist\/(index|overlay|core)\.js|≥104 ms:/;
   assert(!sentinel.test(graph.join("\n")));
   for (const root of ["build", ".svelte-kit/output"]) {
     for (const f of readdirSync(root, {
@@ -75,7 +75,7 @@ async function runtime() {
       signals: window.signals,
       keys: Object.getOwnPropertyNames(window).sort(),
       dom: document.body.innerHTML,
-      host: !!document.querySelector("aside"),
+      host: !!document.querySelector('[aria-label^="Frameledger:"]'),
       meter: "localMeter" in window,
     }));
     assert(!result.meter && !result.host);

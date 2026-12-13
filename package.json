@@ -10,14 +10,26 @@
   ],
   "sideEffects": false,
   "exports": {
-    ".": "./dist/index.js",
-    "./overlay": "./dist/overlay.js"
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./overlay": {
+      "types": "./dist/overlay.d.ts",
+      "default": "./dist/overlay.js"
+    },
+    "./vite": {
+      "types": "./dist/vite.d.ts",
+      "default": "./dist/vite.js"
+    }
   },
   "scripts": {
     "build": "tsc",
+    "prepack": "node -e \"require('node:fs').rmSync('dist',{force:true,recursive:true})\" && tsc",
+    "format:check": "prettier --check src test 'lab/*.{mjs,js}' package.json vite.config.js",
     "test": "vitest run --config vitest.config.js --maxWorkers=1",
-    "check:browser": "node lab/check.mjs",
-    "proof": "node lab/proof.mjs",
+    "check:browser": "node lab/check.mjs && node lab/retention.mjs",
+    "proof": "node lab/install.mjs && vite build && node lab/stamp.mjs",
     "lab": "node lab/run.mjs"
   },
   "devDependencies": {
