@@ -1,0 +1,4 @@
+allowBuilds:
+  '@sveltejs/kit': false
+minimumReleaseAgeExclude:
+  - svelte@5.61.0

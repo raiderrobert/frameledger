@@ -1,0 +1,7 @@
+node_modules/
+dist/
+.svelte-kit/
+build/
+*.tgz
+.env*
+.DS_Store

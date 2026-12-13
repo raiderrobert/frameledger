@@ -1,0 +1,46 @@
+{
+  "name": "frameledger",
+  "version": "0.1.0",
+  "type": "module",
+  "license": "MIT",
+  "packageManager": "pnpm@12.29.0",
+  "files": [
+    "dist",
+    "LAB.md"
+  ],
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./overlay": {
+      "types": "./dist/overlay.d.ts",
+      "default": "./dist/overlay.js"
+    },
+    "./vite": {
+      "types": "./dist/vite.d.ts",
+      "default": "./dist/vite.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc",
+    "prepack": "node -e \"require('node:fs').rmSync('dist',{force:true,recursive:true})\" && tsc",
+    "format:check": "prettier --check src test 'lab/*.{mjs,js}' package.json vite.config.js",
+    "test": "vitest run --config vitest.config.js --maxWorkers=1",
+    "check:browser": "node lab/check.mjs && node lab/retention.mjs",
+    "proof": "node lab/install.mjs && vite build && node lab/stamp.mjs",
+    "lab": "node lab/run.mjs"
+  },
+  "devDependencies": {
+    "@sveltejs/adapter-static": "4.0.1",
+    "@sveltejs/kit": "3.5.2",
+    "@sveltejs/vite-plugin-svelte": "^7.3.3",
+    "playwright": "1.65.2",
+    "prettier": "3.10.2",
+    "svelte": "5.61.0",
+    "typescript": "^6.0.3",
+    "vite": "8.4.2",
+    "vitest": "^5.1.2"
+  }
+}
