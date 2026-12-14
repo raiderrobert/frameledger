@@ -2,11 +2,11 @@
 
 A SvelteKit dev tool for spotting slow clicks and gaps between animation callbacks.
 
-You click **Show more** and the page sticks for a moment. Try it again with Frameledger on and watch the bottom right corner of the page.
+Watch the bottom right corner as the list scrolls, disappears and comes back. The [demo app](lab/fixture.js) deliberately stalls the main thread during the second click.
 
-<img src="docs/meter.png" width="350" alt="Max gap 128.0 ms · 120 gaps. ≥104 ms: 25–50% · 1 unknown.">
+![Scrolling a list and toggling it twice. On the second click, Max gap jumps to 150 ms and the meter reports one of two clicks as slow.](docs/frameledger.gif)
 
-In this example, one of four clicks took at least 104 ms. Two were quicker. The browser didn’t report a duration for the fourth. That’s one slow click for sure, possibly two. So the meter shows [**25–50%**](#read-the-meter).
+The gap drops back down, but the second line still says [**50–50%**](#read-the-meter). One of the two clicks was slow, and both are accounted for.
 
 ## Install
 
@@ -54,9 +54,11 @@ Open the app in Chromium. Look for **No clicks yet**, then click a button. The p
 
 ## Read the meter
 
-**Max gap** is the longest of the last 120 intervals between `requestAnimationFrame` callbacks. In the example, two callbacks were 128 ms apart. That doesn’t tell you how many frames reached the screen or what caused the pause.
+**Max gap** is the longest of the last 120 intervals between `requestAnimationFrame` callbacks. Once the pause falls outside that window, the number drops. It doesn’t tell you how many frames reached the screen or what caused the pause.
 
-**≥104 ms** counts a click as slow if its longest rounded Event Timing duration reaches 104 ms. The lower percentage counts confirmed slow clicks. The upper one includes every unknown. A quick click can go unreported, or the browser can lose data. **0–100% means unknown**, not fast.
+**≥104 ms** counts a click as slow if its longest rounded Event Timing duration reaches 104 ms. The lower percentage counts confirmed slow clicks. The upper one includes every unknown. If the browser had only reported the slow click in the demo, you’d see **50–100%**.
+
+A quick click can go unreported, or the browser can lose data. **0–100% means unknown**, not fast.
 
 The click count resets after 200 clicks. Switch tabs to pause the meter. Both lines start fresh when the page regains focus.
 
