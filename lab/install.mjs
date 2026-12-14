@@ -43,9 +43,11 @@ try {
   );
   exec("pnpm", ["install", "--offline", "--frozen-lockfile"]);
   exec("pnpm", ["add", "--offline", "-D", join(cwd, "frameledger-0.1.0.tgz")]);
+  rmSync(join(cwd, "node_modules"), { recursive: true, force: true });
+  exec("pnpm", ["install", "--offline", "--frozen-lockfile"]);
   assert.deepEqual(
     readdirSync(join(cwd, "node_modules/frameledger/dist")).sort(),
-    ["core", "index", "overlay", "vite"].flatMap((f) => [
+    ["core", "index", "overlay", "styles", "vite"].flatMap((f) => [
       f + ".d.ts",
       f + ".js",
     ]),

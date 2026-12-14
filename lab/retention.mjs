@@ -90,7 +90,10 @@ await session("C", async (page) => {
   await page.setViewportSize({ width: 320, height: 568 });
   const render = await page.evaluate(async () => {
     const { attach } = await import("/dist/overlay.js");
+    const { start } = await import("/dist/index.js");
+    const meter = start(37);
     const status = {
+      ...meter.summary(),
       active: true,
       events: true,
       planned: 37,
@@ -102,16 +105,18 @@ await session("C", async (page) => {
     };
     function show(s) {
       const clear = attach({ summary: () => ({ ...status, ...s }) });
-      const panel = document.querySelector('[aria-label^="Frameledger:"]')
-        .shadowRoot.firstChild;
+      const panel = document
+        .querySelector('[aria-label^="Frameledger:"]')
+        .shadowRoot.querySelector("section");
       const data = [
-        panel.innerText,
-        panel.clientHeight,
+        panel.innerText + panel.querySelectorAll(".cell")[3].dataset.tip,
+        panel.offsetHeight,
         panel.scrollWidth <= panel.clientWidth,
       ];
       clear();
       return data;
     }
+    meter.dispose();
     return [
       show({}),
       show({ loss: true }),
@@ -123,5 +128,5 @@ await session("C", async (page) => {
   assert.match(render[1][0], /Input loss/);
   assert.match(render[2][0], /Invalid/);
   assert.match(render[3][0], /Motion only/);
-  assert(render.every(([, h, fit]) => fit && h === 48));
+  assert(render.every(([, h, fit]) => fit && h === 36));
 });

@@ -2,11 +2,11 @@
 
 A SvelteKit dev tool for spotting slow clicks and gaps between animation callbacks.
 
-Watch the bottom right corner as the list scrolls, disappears and comes back. The [demo app](lab/fixture.js) deliberately stalls the main thread during the second click.
+Watch **Peak** and **Click** as the list disappears and comes back. For this recording, I added a 160 ms pause to the second click in the [demo app](lab/fixture.js).
 
-![Scrolling a list and toggling it twice. On the second click, Max gap jumps to 150 ms and the meter reports one of two clicks as slow.](docs/frameledger.gif)
+![Turning Frameledger off and on, scrolling a list and toggling it twice. Peak jumps to 150 ms and Click reaches 160 ms.](docs/frameledger.gif)
 
-The gap drops back down, but the second line still says [**50–50%**](#read-the-meter). One of the two clicks was slow, and both are accounted for.
+Peak drops back down. Click stays at 160 ms. Hover over it and you’ll see [**50–50%**](#read-the-meter). One of the two clicks was slow, and the browser reported both.
 
 ## Install
 
@@ -50,19 +50,25 @@ Start the dev server with the meter on:
 VITE_LOCAL_METER=1 pnpm dev
 ```
 
-Open the app in Chromium. Look for **No clicks yet**, then click a button. The panel updates twice a second and lets clicks pass through. Restart without the flag to turn it off.
+Open the app in Chromium. Hover over a reading or tab to it for an explanation. On a narrow screen, scroll the readings sideways.
+
+Press **Cmd+.** on Mac or **Ctrl+.** elsewhere to stop measuring. Press it again to start fresh. If you’re typing in a field or your app handles the shortcut, use the Frameledger button instead.
+
+**−** keeps measuring with just Peak visible. **↑** restores the toolbar. **↺** clears the readings. Restart the dev server without the flag to remove the toolbar.
 
 ## Read the meter
 
-**Max gap** is the longest of the last 120 intervals between `requestAnimationFrame` callbacks. Once the pause falls outside that window, the number drops. It doesn’t tell you how many frames reached the screen or what caused the pause.
+**Frame** shows the latest gap between `requestAnimationFrame` callbacks. **Peak** shows the longest of the last 120 gaps. **Jank** tells you what percentage of those gaps lasted at least 50 ms. These aren’t counts of frames that reached the screen.
 
-**≥104 ms** counts a click as slow if its longest rounded Event Timing duration reaches 104 ms. The lower percentage counts confirmed slow clicks. The upper one includes every unknown. If the browser had only reported the slow click in the demo, you’d see **50–100%**.
+**Click** shows the slowest click the browser reported, through the next paint. **Wait** shows the longest delay before processing among the events used to time those clicks. A dash means there’s no reading yet. **N/A** means the browser doesn’t support the measurement.
 
-A quick click can go unreported, or the browser can lose data. **0–100% means unknown**, not fast.
+The Click tooltip counts a click as slow if its longest rounded Event Timing duration reaches 104 ms. The lower percentage counts confirmed slow clicks. The upper one includes every unknown. If the browser had only reported the slow click in the demo, you’d see **50–100%**. A quick click can go unreported, or the browser can lose data. **0–100% means unknown**, not fast.
 
-The click count resets after 200 clicks. Switch tabs to pause the meter. Both lines start fresh when the page regains focus.
+**Tasks** counts long tasks on the main thread. Its gauge shows the longest one. **Nav** shows completed SvelteKit navigations over started ones. A canceled visit can leave the counts uneven.
 
-Try one pointer click at a time. Live mode skips key events. Canceled presses, multiple pointers and clicks triggered by labels or keyboards can confuse matching. We’ve only tested matching in Chromium. Neither line measures field INP or tells you when your app finished the work.
+The click count resets after 200 clicks. Switch tabs to pause the meter. All readings start fresh when the page regains focus.
+
+Try one pointer click at a time. Live mode skips key events. Canceled presses, multiple pointers and clicks triggered by labels or keyboards can confuse matching. We’ve only tested matching in Chromium. The toolbar doesn’t measure field INP or tell you when your app finished the work.
 
 ## Keep it local
 

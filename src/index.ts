@@ -8,9 +8,19 @@ export {
   type Capture,
 } from "./core.js";
 const kinds = ["pointerdown", "pointerup", "click", "keydown", "keyup"];
+function toolbarInput(target: EventTarget | null) {
+  if (!(target instanceof Element)) return false;
+  const root = target.getRootNode();
+  return (root instanceof ShadowRoot ? root.host : target).hasAttribute(
+    "data-frameledger",
+  );
+}
 export function start(planned?: number) {
   let r = blank(planned);
-  let active = false,
+  let enabled = true,
+    taskCount = 0,
+    longest = 0,
+    active = false,
     disposed = false,
     frame = 0,
     ordinal = 0,
@@ -27,8 +37,9 @@ export function start(planned?: number) {
     r.entries = [];
     ids.clear();
   }
-  const live = new AbortController(),
-    ids = new Map<number, number>();
+  let live = new AbortController();
+  const ids = new Map<number, number>();
+  const ignored: [number, number][] = [];
   const drains: (() => void)[] = [];
   const overflow = () => {
     r.overflow = Math.min(1e9, r.overflow + 1);
@@ -62,6 +73,11 @@ export function start(planned?: number) {
   function input(e: Event) {
     if (!active || !e.isTrusted || e.timeStamp < epoch || planned === 0) return;
     const k = kinds.indexOf(e.type);
+    if (toolbarInput(e.target)) {
+      if (ignored.length >= 96) ignored.shift();
+      ignored.push([k, e.timeStamp]);
+      return;
+    }
     if (rolling) {
       if (k >= 3) return;
       if (ordinal >= 200) resetInputs(e.timeStamp);
@@ -114,12 +130,19 @@ export function start(planned?: number) {
     }
   }
   function begin() {
-    if (disposed || active || document.hidden || !document.hasFocus()) return;
+    if (
+      !enabled ||
+      disposed ||
+      active ||
+      document.hidden ||
+      !document.hasFocus()
+    )
+      return;
     r = blank(planned);
     epoch = performance.now();
     ledgerStart = epoch;
     ids.clear();
-    ordinal = gap = 0;
+    ordinal = gap = taskCount = longest = 0;
     previous = undefined;
     active = true;
     r.events =
@@ -133,7 +156,10 @@ export function start(planned?: number) {
           k < 0 ||
           !e.interactionId ||
           e.startTime < ledgerStart ||
-          (rolling && k >= 3)
+          (rolling && k >= 3) ||
+          (e.target
+            ? toolbarInput(e.target)
+            : ignored.some(([kind, t]) => kind === k && t === e.startTime))
         )
           return;
         if (!ids.has(e.interactionId)) {
@@ -155,6 +181,8 @@ export function start(planned?: number) {
       });
     if (
       observe("longtask", (e) => {
+        taskCount++;
+        longest = Math.max(longest, e.duration);
         append(r.longTasks, [e.startTime - epoch, e.duration]);
         r.tasks = r.longTasks.length;
       })
@@ -186,6 +214,7 @@ export function start(planned?: number) {
     cancelAnimationFrame(frame);
     for (const drain of drains.splice(0)) drain();
     ids.clear();
+    ignored.length = 0;
   }
   function interrupt() {
     if (active) {
@@ -203,17 +232,20 @@ export function start(planned?: number) {
       passive: true,
     });
   }
-  for (const kind of rolling ? kinds.slice(0, 3) : kinds)
-    listen(window, kind, input);
-  for (const type of ["pagehide", "blur"]) listen(window, type, interrupt);
-  listen(document, "freeze", interrupt);
-  for (const type of ["pageshow", "focus"]) listen(window, type, resume);
-  listen(document, "resume", resume);
-  listen(document, "visibilitychange", () =>
-    document.hidden ? interrupt() : resume(),
-  );
-  begin();
-  if (!active) r.invalid = true;
+  function connect() {
+    for (const kind of rolling ? kinds.slice(0, 3) : kinds)
+      listen(window, kind, input);
+    for (const type of ["pagehide", "blur"]) listen(window, type, interrupt);
+    listen(document, "freeze", interrupt);
+    for (const type of ["pageshow", "focus"]) listen(window, type, resume);
+    listen(document, "resume", resume);
+    listen(document, "visibilitychange", () =>
+      document.hidden ? interrupt() : resume(),
+    );
+    begin();
+    if (!active) r.invalid = true;
+  }
+  connect();
   function dispose() {
     halt();
     live.abort();
@@ -224,28 +256,44 @@ export function start(planned?: number) {
   }
   return {
     dispose,
+    setLive(on: boolean) {
+      if (!rolling || disposed) return;
+      enabled = on;
+      halt();
+      live.abort();
+      r = blank();
+      gap = taskCount = longest = 0;
+      if (on) {
+        live = new AbortController();
+        connect();
+      }
+    },
     get origin() {
       return epoch;
     },
     navigation(done: boolean) {
       if (active) {
+        if (rolling && done && r.completed >= r.intents) return;
         const k = done ? "completed" : "intents";
         r[k] = Math.min(1e9, r[k] + 1);
       }
     },
     summary() {
       const tail = r.ticks.slice(-121);
-      let worst = 0;
-      for (let i = 1; i < tail.length; i++)
-        worst = Math.max(worst, tail[i] - tail[i - 1]);
+      const gaps = tail.slice(1).map((t, i) => t - tail[i]);
       return {
         active,
         planned,
         loss: r.loss,
         invalid: r.invalid || !!r.overflow,
         gap,
-        maxGap: worst,
-        count: Math.max(0, tail.length - 1),
+        gaps,
+        maxGap: Math.max(0, ...gaps),
+        count: gaps.length,
+        tasks: r.tasks === null ? null : taskCount,
+        longest,
+        intents: r.intents,
+        completed: r.completed,
         events: r.events,
         ...actions(r),
       };
