@@ -11,6 +11,18 @@ it("leaves the layout untouched without explicit dev opt-in", () => {
   }
 });
 
+it("requires the resolved opt-in on every adapter configuration", () => {
+  const plugin = frameledger("custom/+layout.svelte");
+  const file = "/app/custom/+layout.svelte";
+  const code = "<script></script>";
+  plugin.configResolved({ root: "/app" });
+  expect(plugin.transform(code, file)).toBeUndefined();
+  plugin.configResolved({ root: "/app", env: { VITE_LOCAL_METER: "1" } });
+  expect(plugin.transform(code, file)).toBeDefined();
+  plugin.configResolved({ root: "/app" });
+  expect(plugin.transform(code, file)).toBeUndefined();
+});
+
 it("injects one meter when a shared config registers the plugin twice", () => {
   const file = "/app/src/routes/+layout.svelte";
   const config = { root: "/app", env: { VITE_LOCAL_METER: "1" } };

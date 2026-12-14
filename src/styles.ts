@@ -30,7 +30,7 @@ button:hover,.cell:hover,:focus-visible { background:#282c32; color:white; }
 .mini .cell { flex:none; }
 @media(max-width:1250px) { .cell,button { padding:0 8px; gap:5px; } canvas { width:68px; } }
 @media(max-width:1060px) { #toggle span { display:none; } em { width:20px; } }
-@media(max-width:940px) { .cell { scroll-snap-align:start; } .metrics { scroll-snap-type:x proximity; } }
+@media(max-width:940px) { .cell { scroll-snap-align:start; } .metrics { scroll-snap-type:x proximity; } .open #reset { margin-left:6px; border-left:1px solid #525963; } }
 .fixed kbd,.fixed #reset { display:none; }
 .fixed #toggle { cursor:default; }
 `;

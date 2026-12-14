@@ -36,6 +36,8 @@ await session("C", async (page) => {
           .data.some(Boolean),
       ),
   );
+  await host.locator("#toggle").hover();
+  assert.match(await tip.innerText(), /stays off until/i);
   await cells.nth(2).hover();
   assert.match(await tip.innerText(), /50 ms/);
   await page.keyboard.press("Escape");
@@ -103,9 +105,19 @@ await session("C", async (page) => {
   );
   await host.locator("#fold").click();
   await mode("mini");
+  const chart = cells.first().locator("canvas");
+  await chart.evaluate((canvas) => {
+    const ctx = canvas.getContext("2d");
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = "red";
+    ctx.fillRect(0, 0, 1, 1);
+  });
+  const frozen = await chart.evaluate((canvas) => canvas.toDataURL());
   await page.click("#action");
   await metric(1, /\d{3} ms/);
+  assert.equal(await chart.evaluate((canvas) => canvas.toDataURL()), frozen);
   await host.locator("#fold").click();
+  assert.notEqual(await chart.evaluate((canvas) => canvas.toDataURL()), frozen);
   await metric(3, /ms/);
   await metric(4, /ms/);
   await metric(5, /[1-9]/);
@@ -138,6 +150,10 @@ await session("C", async (page) => {
   await host.locator("#reset").click();
   await metric(6, "0/0");
   await metric(3, "—");
+  await page.setViewportSize({ width: 390, height: 650 });
+  const strip = await host.locator(".metrics").boundingBox();
+  const reset = await host.locator("#reset").boundingBox();
+  assert(reset.x > strip.x + strip.width);
   await page.setViewportSize({ width: 320, height: 568 });
   await cells.last().focus();
   await page.waitForTimeout(200);

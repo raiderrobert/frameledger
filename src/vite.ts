@@ -6,9 +6,9 @@ export function frameledger(layout = "src/routes/+layout.svelte") {
     enforce: "pre" as const,
     configResolved(config: { root: string; env?: Record<string, unknown> }) {
       target =
-        config.env && config.env.VITE_LOCAL_METER !== "1"
-          ? undefined
-          : config.root + "/" + layout;
+        config.env?.VITE_LOCAL_METER === "1"
+          ? config.root + "/" + layout
+          : undefined;
     },
     transform(code: string, id: string) {
       if (id !== target || code.includes("import {onMount as __flMount}"))
