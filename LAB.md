@@ -2,6 +2,23 @@
 
 These are local decision rules, not browser standards. Use a clean checkout, a frozen lockfile, the bundled Playwright Chromium and one foreground window. Run commands serially with DevTools closed. No parallel browser workers. Run `pnpm build` and `pnpm proof` before the lab. The proof also prepares the optimized preview.
 
+## Setup
+
+From a clean checkout with Node 26 and pnpm 12.29.0, run these commands one at a time:
+
+```sh
+pnpm install --frozen-lockfile
+pnpm exec tsc --noEmit
+pnpm build
+pnpm format:check
+pnpm test
+pnpm exec playwright install chromium
+pnpm check:browser
+pnpm proof
+```
+
+The fixture pins Svelte 5.61.0. Remove its version-specific age exception in `pnpm-workspace.yaml` once it clears pnpm’s cutoff.
+
 ## Before measuring
 
 Write a private manifest **outside the checkout** before running. Record the commit and lock hash, exact OS, browser and driver, coarse machine and power profile, thermal state, acceleration and backend category, fixed refresh setting, viewport (1280 × 800 CSS px), zoom (100%), DPR (1), seed (4107), input method (Playwright), exclusions, order and selected primary endpoint. No host names or raw GPU strings. Check AC, foreground focus, thermal state and refresh before each block. Use a clean local profile without extensions, throttling, service workers or remote assets. Keep the window unobscured. Do not change host settings to force a pass.
@@ -58,6 +75,32 @@ Report all run values, midpoint median, nearest-rank quartiles, MAD, worst and o
 | Total meter cost, upper paired endpoint | +0.5 points | +0.10T | +2.5 points |
 
 No gap ≥250 ms or observed action ≥500 ms. Require all correctness checks. A lower bound above a limit fails; straddling is inconclusive. Only call a preselected primary endpoint improved if its upper bound is ≤−1 motion point or ≤−2.5 slow points and every other gate clears. No composite grade.
+
+## Capture API
+
+For manual captures, import `start`, `download`, `parse`, `actions`, `motion` and `scoreMotion` from `frameledger`. The optional `attach` function comes from `frameledger/overlay`. These are browser tools. Use them in a local harness, separately from the plugin’s automatic meter.
+
+- `start()` keeps a rolling window of callback timestamps, click data and diagnostics. Only the current window is available to seal. The click ledger resets after 200 clicks. Live mode skips key events and starts fresh after an interruption.
+- `start(40)` plans 40 isolated actions. `start(0)` records motion only. Start in the foreground. Blur, visibility loss, freeze or pagehide invalidates a fixed capture and it never resumes. Start a new one. Each array can hold 20,000 records and a capture can cover up to 200 actions. Overflow invalidates scoring.
+- `meter.summary()` reads a snapshot. `attach(meter)` returns a detach function. Detach the panel and call `meter.dispose()` at teardown to discard the data.
+- To keep a capture instead, wait for two renders and two quiet seconds after the last action. Detach the panel, then call `const capture = meter.seal()` to drain observers and stop collection. Call `download(capture)` only after sealing and only on explicit local request. Timing patterns can be sensitive. Keep the file private.
+- `parse(json)` checks the v1 shape, limits and numeric domains, not the honesty of the data. `actions(capture)` returns observed groups, reasons for unknowns and the conservative interval. Key repeats and IME composition invalidate fixed key captures. Matching by exact event type and timestamp has only been tested in Chromium.
+- `motion(ticks, start, end, T)` needs millisecond offsets from `meter.origin`, both bracketing callbacks and a calibrated period. Reject invalid or overflowing captures first. `scoreMotion(json)` takes a JSON string with exactly `{capture, start, end, pre, post, period}`. The two calibration arrays contain intervals in ms. The configured period is in ms. Unstable calibration or incomplete coverage returns `null`.
+
+### Capture fields
+
+Times are offsets from the current sampling window. Event codes 0–4 mean pointer down, pointer up, click, key down and key up. Context menu and keypress entries don’t contribute. The collector normalizes interaction IDs to group numbers and does not record targets, URLs, navigation names or key values.
+
+| Field | Meaning |
+| --- | --- |
+| `receipts` | `[action, code, offset]` |
+| `entries` | `[group, code, offset, rounded duration, wait, dispatch]` |
+| `tasks`, `frames` | Separate counts for long tasks and long animation frames, `null` when unavailable. Don’t add overlapping durations. |
+| `longTasks` | `[offset, duration]` |
+| `longFrames` | `[offset, duration, blocking duration, render start, style/layout start]`, with `null` for unavailable details |
+| `intents`, `completed` | Navigation signals, not paint or content readiness |
+| `historyDrops` | Browser history drops when reported, not loss from the live observer |
+| `loss` | The event observer failed to drain. |
 
 ## Production veto
 
