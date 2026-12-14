@@ -40,7 +40,7 @@ await session("C", async (page, _, server) => {
   });
   await page.waitForTimeout(1600);
   assert.match(
-    await page.locator(panel).locator("div").innerText(),
+    await page.locator(panel).locator("section").innerText(),
     /Motion only/,
   );
   const normalHeight = (await page.locator(panel).boundingBox()).height;
@@ -56,7 +56,10 @@ await session("C", async (page, _, server) => {
     );
   });
   await page.waitForTimeout(550);
-  assert.match(await page.locator(panel).locator("div").innerText(), /Invalid/);
+  assert.match(
+    await page.locator(panel).locator("section").innerText(),
+    /Invalid/,
+  );
   assert.equal((await page.locator(panel).boundingBox()).height, normalHeight);
   assert(await page.evaluate(() => window.localMeter.finish().invalid));
   const lifecycle = await page.context().newCDPSession(page);

@@ -19,7 +19,7 @@ function build(baseline) {
       graph.some((x) => x.includes("nodes/")),
   );
   const sentinel =
-    /__flMeter|frameledger-local|node_modules\/frameledger|localMeter|Frameledger:|frameledger\.json|\/lab\/mount\.js|\.\/dist\/(index|overlay|core)\.js|≥104 ms:/;
+    /__flMeter|frameledger-local|node_modules\/frameledger|localMeter|Frameledger:|frameledger\.json|\/lab\/mount\.js|\.\/dist\/(index|overlay|core)\.js|data-frameledger|Reset measurements|Show Frameledger|≥104 ms:/;
   assert(!sentinel.test(graph.join("\n")));
   for (const root of ["build", ".svelte-kit/output"]) {
     for (const f of readdirSync(root, {
