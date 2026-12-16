@@ -1,25 +1,31 @@
 # Frameledger
 
-A SvelteKit dev tool for spotting slow clicks and gaps between animation callbacks.
+A local dev toolbar for SvelteKit that spots slow clicks, main-thread stalls, and animation callback gaps while you work.
 
-Watch **Peak** and **Click** as the list disappears and comes back. For this recording, I added a 160 ms pause to the second click in the [demo app](lab/fixture.js).
+Watch **Peak** and **Click** as the list scrolls, disappears, and comes back. For this recording, a 160 ms pause was added to the second click in the [demo app](lab/fixture.js).
 
-![Turning Frameledger off and on, scrolling a list and toggling it twice. Peak jumps to 150 ms and Click reaches 160 ms.](docs/frameledger.gif)
+![Turning Frameledger off and on, scrolling a list, and toggling it twice. Peak jumps to 150 ms and Click reaches 160 ms.](docs/frameledger.gif)
 
-Peak drops back down. Click stays at 160 ms. Hover over it and you’ll see [**50–50%**](#read-the-meter). One of the two clicks was slow, and the browser reported both.
+Peak drops back down after the stall, while Click stays at 160 ms. Hover over Click and the tooltip shows `50–50%` ([why it shows a range](#reading-the-dock)): one of the two clicks was slow, and the browser reported both.
+
+## Why use it
+
+Slow clicks and main-thread stalls are easy to miss during local development, and recording a DevTools Performance trace after every edit breaks your flow. Frameledger docks along the bottom of your browser window and updates live as you click, scroll, and navigate, so you catch regressions as soon as you introduce them.
+
+Browsers do not report every fast click through Event Timing. Rather than guessing or averaging FPS, Frameledger reports a conservative range for slow clicks, so unreported clicks show as unknown instead of fast. When you need repeatable comparisons, the same package also exports a manual [Capture API](LAB.md#capture-api) and includes a [lab protocol](LAB.md).
 
 ## Install
 
-Frameledger is experimental and unreleased. With Node 26, pnpm 12.29.0 and a reviewed checkout at `../frameledger`, run this from your app’s root:
+Frameledger is experimental and not published to npm yet. With Node 26, pnpm 12.29.0, and a reviewed checkout at `../frameledger`, run this from your app's root:
 
 ```sh
 (cd ../frameledger && pnpm install --frozen-lockfile && pnpm pack)
 pnpm add -D ../frameledger/frameledger-0.1.0.tgz
 ```
 
-`pnpm pack` builds the archive. Keep it for clean installs and record the full commit SHA and archive SHA-256.
+`pnpm pack` builds `dist/` and creates the archive. Keep the `.tgz` for clean installs and record the commit SHA and archive SHA-256.
 
-## Run it in SvelteKit 3
+## Setup in SvelteKit 3
 
 Add `frameledger()` before `sveltekit()` in `vite.config.js`:
 
@@ -32,7 +38,7 @@ export default {
 }
 ```
 
-The plugin needs an instance `<script>` or `<script lang="ts">` in `src/routes/+layout.svelte`. If you don’t have a root layout yet, this is enough:
+The plugin injects the meter into `src/routes/+layout.svelte`, which needs an instance `<script>` (or `<script lang="ts">` / `<script lang="js">`). If you do not have a root layout yet, this is enough:
 
 ```svelte
 <script>
@@ -42,40 +48,54 @@ The plugin needs an instance `<script>` or `<script lang="ts">` in `src/routes/+
 {@render children()}
 ```
 
-For a different layout, pass its project-relative path to `frameledger()`. The plugin requires Kit 3’s `$app/env`.
+To target a different layout file, pass its project-relative path to `frameledger('path/to/+layout.svelte')`. The plugin requires SvelteKit 3's `$app/env` and `$app/navigation`.
 
-Start the dev server with the meter on:
+Start the dev server with the opt-in flag:
 
 ```sh
 VITE_LOCAL_METER=1 pnpm dev
 ```
 
-Open the app in Chromium. Hover over a reading or tab to it for an explanation. On a narrow screen, scroll the readings sideways.
+Open your app in Chromium. Restart the dev server without `VITE_LOCAL_METER=1` to remove the toolbar.
 
-Press **Cmd+.** on Mac or **Ctrl+.** elsewhere to stop measuring. Press it again to start fresh. If you’re typing in a field or your app handles the shortcut, use the Frameledger button instead.
+## Using the dock
 
-**−** keeps measuring with just Peak visible. **↑** restores the toolbar. **↺** clears the readings. Restart the dev server without the flag to remove the toolbar.
+Frameledger docks to the bottom edge of the viewport inside a Shadow DOM host. Hover over or tab to any control or reading for an explanation, and press **Escape** to close a tooltip. On narrow screens, the readings strip scrolls horizontally.
 
-## Read the meter
+- Press **Cmd+.** on macOS or **Ctrl+.** on Linux and Windows to stop measuring and collapse the dock to a **Show Frameledger** pill in the bottom-right corner. Press it again to reopen the bar and start a fresh sample. The shortcut is ignored while typing in form fields or editable elements, or if your app handles the key first; click the **Frameledger** button on the dock instead.
+- Click **−** to minimize the dock to a slim bar showing only **Peak** while measurement continues, and **↑** to restore the full toolbar.
+- Click **↺** to clear the current readings and start a new sample.
 
-**Frame** shows the latest gap between `requestAnimationFrame` callbacks. **Peak** shows the longest of the last 120 gaps. **Jank** tells you what percentage of those gaps lasted at least 50 ms. These aren’t counts of frames that reached the screen.
+## Reading the dock
 
-**Click** shows the slowest click the browser reported, through the next paint. **Wait** shows the longest delay before processing among the events used to time those clicks. A dash means there’s no reading yet. **N/A** means the browser doesn’t support the measurement.
+| Reading | What it shows |
+| --- | --- |
+| **Frame** | Latest gap between `requestAnimationFrame` callbacks, with a sparkline of up to 48 recent gaps (capped at 100 ms). |
+| **Peak** | Longest callback gap in the last 120 intervals. |
+| **Jank** | Percentage of those recent gaps that lasted at least 50 ms. |
+| **Click** | Slowest click reported by Event Timing, through the next paint. |
+| **Wait** | Longest delay before event processing among the timed events used for **Click**. |
+| **Tasks** | Count of main-thread long tasks (at least 50 ms) since reset or focus. Its gauge shows the longest one. |
+| **Nav** | Completed SvelteKit navigations over started ones (`completed/started`). A canceled visit can leave the counts uneven. |
 
-The Click tooltip counts a click as slow if its longest rounded Event Timing duration reaches 104 ms. The lower percentage counts confirmed slow clicks. The upper one includes every unknown. If the browser had only reported the slow click in the demo, you’d see **50–100%**. A quick click can go unreported, or the browser can lose data. **0–100% means unknown**, not fast.
+A dash means there is no reading yet. **N/A** means the browser does not support that API.
 
-**Tasks** counts long tasks on the main thread. Its gauge shows the longest one. **Nav** shows completed SvelteKit navigations over started ones. A canceled visit can leave the counts uneven.
+The **Click** tooltip counts a click as slow when its longest rounded Event Timing duration reaches 104 ms, and reports a lower-to-upper percentage range. The lower number counts confirmed slow clicks; the upper number adds every click with unknown timing. If the browser had only reported the slow click in the demo above, you would see `50–100%`. Fast clicks can go unreported and browsers can drop entries, so `0–100%` means unknown, not fast.
 
-The click count resets after 200 clicks. Switch tabs to pause the meter. All readings start fresh when the page regains focus.
+## Privacy and production safety
 
-Try one pointer click at a time. Live mode skips key events. Canceled presses, multiple pointers and clicks triggered by labels or keyboards can confuse matching. We’ve only tested matching in Chromium. The toolbar doesn’t measure field INP or tell you when your app finished the work.
+Frameledger stays local. It never saves or sends data automatically, and it only records timings and counts (no DOM targets, URLs, navigation names, or key values). If you export a capture manually with the Capture API, keep the file private because timing patterns can still be sensitive.
 
-## Keep it local
+Vite skips the plugin during production builds (`apply: 'serve'`) even if `VITE_LOCAL_METER=1` is set. Do not add a runtime switch for it in application code.
 
-The meter doesn’t save or send data automatically. It records timings and counts, not DOM targets, URLs or key values. Keep exported timings private.
+Run [`pnpm proof`](LAB.md#setup) to verify dev opt-in and compare production builds with and without the plugin on the included SvelteKit fixture. [Repeat that comparison in your app](LAB.md#production-veto) before shipping.
 
-The plugin only loads the meter on the dev server with `VITE_LOCAL_METER=1`. Vite skips the plugin in production builds even with the flag set. Don’t ship a runtime switch.
+## Limitations
 
-[`pnpm proof`](LAB.md#setup) checks opt-in and compares production builds with and without the plugin in the included SvelteKit app. [Repeat the comparison in your app](LAB.md#production-veto) before shipping.
+- `Frame`, `Peak`, and `Jank` measure gaps between `requestAnimationFrame` callbacks, not frames reaching the screen.
+- `Click` and `Wait` use local Event Timing, not field INP, and do not tell you when async app work finishes.
+- Live mode skips keyboard events and resets the click ledger after 200 clicks. Try one pointer click at a time: canceled presses, multiple pointers, and clicks triggered by labels or keyboards can confuse matching.
+- Switching tabs or losing focus pauses the meter and starts all readings fresh when the page regains focus.
+- Event matching has only been tested in Chromium, and the Vite plugin requires SvelteKit 3.
 
 [Capture API](LAB.md#capture-api) · [Lab protocol](LAB.md) · [MIT license](LICENSE)
