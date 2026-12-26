@@ -115,13 +115,33 @@ await session("C", async (page) => {
   await bar.waitFor();
   await load(hidden);
   await gone();
-  await page.evaluate(() => {
-    sessionStorage.removeItem("frameledger-off");
-    window.dispatchEvent(
-      new PageTransitionEvent("pageshow", { persisted: true }),
-    );
-  });
+  const restore = (off) =>
+    page.evaluate((off) => {
+      if (off === true) sessionStorage.setItem("frameledger-off", "1");
+      if (off === false) sessionStorage.removeItem("frameledger-off");
+      window.dispatchEvent(
+        new PageTransitionEvent("pageshow", { persisted: true }),
+      );
+    }, off);
+  await restore(false);
   await bar.waitFor();
+  await restore(true);
+  await gone();
+  for (const whenOff of ["pill", "hidden"]) {
+    await page.evaluate(async (whenOff) => {
+      const { attach } = await import("/dist/overlay.js");
+      if (whenOff === "hidden") {
+        window.meter.setLive(true);
+        attach(window.meter, { whenOff });
+        sessionStorage.removeItem("frameledger-off");
+      }
+      window.detach = attach(window.meter, { whenOff });
+    }, whenOff);
+    await bar.waitFor();
+    assert(await page.evaluate(() => window.meter.summary().active));
+    if (whenOff === "pill")
+      await page.evaluate(() => sessionStorage.setItem("frameledger-off", "1"));
+  }
 
   await page.addInitScript(() =>
     Object.defineProperty(window, "sessionStorage", {
@@ -133,6 +153,8 @@ await session("C", async (page) => {
   await load(hidden);
   await bar.waitFor();
   await press();
+  await gone();
+  await restore();
   await gone();
   await press();
   await bar.waitFor();

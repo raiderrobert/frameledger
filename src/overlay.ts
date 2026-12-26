@@ -7,13 +7,14 @@ const ms = (n: number | null) =>
 const heat = (n: number, warn = 32, bad = 50) =>
   n >= bad ? "hot" : n >= warn ? "warm" : "";
 const offKey = "frameledger-off";
+const stopped = new WeakSet<Meter>();
 let detachCurrent: (() => void) | undefined;
 
 function savedOff() {
   try {
     return sessionStorage.getItem(offKey) === "1";
   } catch {
-    return false;
+    return undefined;
   }
 }
 function saveOff(off: boolean) {
@@ -35,10 +36,8 @@ export interface ToolbarOptions {
 }
 
 /** Shows the toolbar for a meter and returns a function that removes it. */
-export function attach(
-  meter: Meter,
-  { whenOff = "pill" }: ToolbarOptions = {},
-) {
+export function attach(meter: Meter, options: ToolbarOptions = {}) {
+  const { whenOff = "pill" } = options;
   detachCurrent?.();
   const apple = /Mac|iPhone|iPad/.test(navigator.platform);
   const shortcut = apple ? "⌘ ." : "Ctrl .";
@@ -241,15 +240,19 @@ export function attach(
   let mode: "open" | "mini" | "off" = "open";
   let timer: number | undefined;
   let cameFrom: EventTarget | null = null;
-  host.addEventListener("focusin", (event) => {
-    cameFrom = event.relatedTarget;
-  });
+  if (vanishes)
+    host.addEventListener("focusin", (event) => {
+      cameFrom = event.relatedTarget;
+    });
   function display(next: typeof mode) {
     describe();
     const off = next === "off",
       mini = next === "mini";
     const focused = off ? root.activeElement : null;
-    if (off || mode === "off") meter.setLive(!off);
+    if (off) {
+      stopped.add(meter);
+      meter.setLive(false);
+    } else if (stopped.delete(meter)) meter.setLive(true);
     mode = next;
     host.dataset.frameledger = mode;
     bar.className = mode;
@@ -276,6 +279,7 @@ export function attach(
       host.remove();
       if (focused && cameFrom instanceof HTMLElement)
         cameFrom.focus({ preventScroll: true });
+      cameFrom = null;
       return;
     }
     if (!host.isConnected) document.body.append(host);
@@ -339,8 +343,9 @@ export function attach(
     window.addEventListener(
       "pageshow",
       (event) => {
-        if (event.persisted && savedOff() !== (mode === "off"))
-          display(mode === "off" ? "open" : "off");
+        const off = savedOff();
+        if (event.persisted && off !== undefined && off !== (mode === "off"))
+          display(off ? "off" : "open");
       },
       { signal },
     );
