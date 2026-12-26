@@ -41,6 +41,13 @@ await session("A", async (page, _, server) => {
       return window.countObservers();
     });
     assert.equal(before, 3);
+    assert.deepEqual(await panel.locator(".cell span").allTextContents(), [
+      "Frame",
+      "Peak",
+      "Nav",
+    ]);
+    const content = panel.getByText("From the options file");
+    await content.waitFor();
     const layout = await server.moduleGraph.getModuleByUrl(
       "/lab/routes/+layout.svelte",
     );
@@ -53,6 +60,8 @@ await session("A", async (page, _, server) => {
     );
     await mode("open");
     assert.equal(await panel.count(), 1);
+    assert.equal(await content.count(), 1);
+    assert.equal(await page.evaluate(() => window.optionCleanups), 1);
     assert.equal(await page.evaluate(() => window.countObservers()), before);
     await page.keyboard.press("Control+.");
     await mode("off");

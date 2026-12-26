@@ -45,7 +45,10 @@ export default {
       ? []
       : [
           process.env.CONSUMER
-            ? frameledger("lab/routes/+layout.svelte")
+            ? frameledger({
+                layout: "lab/routes/+layout.svelte",
+                options: "./lab/options.js",
+              })
             : inject,
         ]),
     sveltekit(config.kit),
