@@ -63,8 +63,22 @@ Open your app in Chromium. Restart the dev server without `VITE_LOCAL_METER=1` t
 Frameledger docks to the bottom edge of the viewport inside a Shadow DOM host. Hover over or tab to any control or reading for an explanation, and press **Escape** to close a tooltip. On narrow screens, the readings strip scrolls horizontally.
 
 - Press **Cmd+.** on macOS or **Ctrl+.** on Linux and Windows to stop measuring and collapse the dock to a **Show Frameledger** pill in the bottom-right corner. Press it again to reopen the bar and start a fresh sample. The shortcut is ignored while typing in form fields or editable elements, or if your app handles the key first; click the **Frameledger** button on the dock instead.
+  If you attach the toolbar yourself, you can [have it hide completely](#hiding-the-toolbar-completely) instead.
 - Click **−** to minimize the dock to a slim bar showing only **Peak** while measurement continues, and **↑** to restore the full toolbar.
 - Click **↺** to clear the current readings and start a new sample.
+
+### Hiding the toolbar completely
+
+In an app where you attach the toolbar yourself, pass `whenOff: 'hidden'` to leave nothing on the page when you turn it off:
+
+```js
+import { start } from 'frameledger'
+import { attach } from 'frameledger/overlay'
+
+attach(start(), { whenOff: 'hidden' })
+```
+
+Only **Cmd+.** or **Ctrl+.** brings it back, so while it is hidden the shortcut works in text fields too. It stays hidden when you reload or open another page in the same tab. The default, `'pill'`, leaves the **Show Frameledger** button. The Vite plugin uses the default.
 
 ## Reading the dock
 
@@ -84,7 +98,9 @@ The **Click** tooltip counts a click as slow when its longest rounded Event Timi
 
 ## Privacy and production safety
 
-Frameledger stays local. It never saves or sends data automatically, and it only records timings and counts (no DOM targets, URLs, navigation names, or key values). If you export a capture manually with the Capture API, keep the file private because timing patterns can still be sensitive.
+Frameledger stays local. It never saves or sends measurements automatically, and it only records timings and counts (no DOM targets, URLs, navigation names, or key values). If you export a capture manually with the Capture API, keep the file private because timing patterns can still be sensitive.
+
+With `whenOff: 'hidden'`, it keeps one setting in `sessionStorage`: that you hid the toolbar in this tab. Nothing else is stored.
 
 Vite skips the plugin during production builds (`apply: 'serve'`) even if `VITE_LOCAL_METER=1` is set. Do not add a runtime switch for it in application code.
 
