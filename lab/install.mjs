@@ -47,7 +47,7 @@ try {
   exec("pnpm", ["install", "--offline", "--frozen-lockfile"]);
   assert.deepEqual(
     readdirSync(join(cwd, "node_modules/frameledger/dist")).sort(),
-    ["core", "index", "overlay", "styles", "vite"].flatMap((f) => [
+    ["core", "gauges", "index", "overlay", "styles", "vite"].flatMap((f) => [
       f + ".d.ts",
       f + ".js",
     ]),

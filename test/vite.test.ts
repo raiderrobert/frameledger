@@ -23,6 +23,18 @@ it("requires the resolved opt-in on every adapter configuration", () => {
   expect(plugin.transform(code, file)).toBeUndefined();
 });
 
+it("loads the options file from the project", () => {
+  const file = "/app/src/routes/+layout.svelte";
+  const config = { root: "/app", env: { VITE_LOCAL_METER: "1" } };
+  for (const options of ["src/toolbar.ts", "./src/toolbar.ts"]) {
+    const plugin = frameledger({ options });
+    plugin.configResolved(config);
+    expect(plugin.transform("<script></script>", file)).toContain(
+      'import("/src/toolbar.ts")',
+    );
+  }
+});
+
 it("injects one meter when a shared config registers the plugin twice", () => {
   const file = "/app/src/routes/+layout.svelte";
   const config = { root: "/app", env: { VITE_LOCAL_METER: "1" } };

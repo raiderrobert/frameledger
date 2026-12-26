@@ -9,11 +9,13 @@ export {
 } from "./core.js";
 const kinds = ["pointerdown", "pointerup", "click", "keydown", "keyup"];
 function toolbarInput(target: EventTarget | null) {
-  if (!(target instanceof Element)) return false;
-  const root = target.getRootNode();
-  return (root instanceof ShadowRoot ? root.host : target).hasAttribute(
-    "data-frameledger",
-  );
+  let node = target;
+  while (node instanceof Element) {
+    if (node.closest("[data-frameledger]")) return true;
+    const root = node.getRootNode();
+    node = root instanceof ShadowRoot ? root.host : null;
+  }
+  return false;
 }
 export function start(planned?: number) {
   let r = blank(planned);

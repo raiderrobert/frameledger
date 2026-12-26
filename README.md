@@ -48,7 +48,7 @@ The plugin injects the meter into `src/routes/+layout.svelte`, which needs an in
 {@render children()}
 ```
 
-To target a different layout file, pass its project-relative path to `frameledger('path/to/+layout.svelte')`. The plugin requires SvelteKit 3's `$app/env` and `$app/navigation`.
+To target a different layout file, pass its project-relative path to `frameledger('path/to/+layout.svelte')`. To change what the toolbar shows, see [Customize the toolbar](#customize-the-toolbar). The plugin requires SvelteKit 3's `$app/env` and `$app/navigation`.
 
 Start the dev server with the opt-in flag:
 
@@ -63,22 +63,58 @@ Open your app in Chromium. Restart the dev server without `VITE_LOCAL_METER=1` t
 Frameledger docks to the bottom edge of the viewport inside a Shadow DOM host. Hover over or tab to any control or reading for an explanation, and press **Escape** to close a tooltip. On narrow screens, the readings strip scrolls horizontally.
 
 - Press **Cmd+.** on macOS or **Ctrl+.** on Linux and Windows to stop measuring and collapse the dock to a **Show Frameledger** pill in the bottom-right corner. Press it again to reopen the bar and start a fresh sample. The shortcut is ignored while typing in form fields or editable elements, or if your app handles the key first; click the **Frameledger** button on the dock instead.
-  If you attach the toolbar yourself, you can [have it hide completely](#hiding-the-toolbar-completely) instead.
+  You can also [have it hide completely](#hiding-the-toolbar-completely) instead.
 - Click **−** to minimize the dock to a slim bar showing only **Peak** while measurement continues, and **↑** to restore the full toolbar.
 - Click **↺** to clear the current readings and start a new sample.
 
 ### Hiding the toolbar completely
 
-In an app where you attach the toolbar yourself, pass `whenOff: 'hidden'` to leave nothing on the page when you turn it off:
+Set the [option](#customize-the-toolbar) `whenOff: 'hidden'` to leave nothing on the page when you turn it off.
 
-```js
-import { start } from 'frameledger'
-import { attach } from 'frameledger/overlay'
+Only **Cmd+.** or **Ctrl+.** brings it back, so while it is hidden the shortcut works in text fields too. It stays hidden when you reload or open another page in the same tab. The default, `'pill'`, leaves the **Show Frameledger** button.
 
-attach(start(), { whenOff: 'hidden' })
+## Customize the toolbar
+
+Put your options in one file. Every option can be left out.
+
+```ts
+// src/toolbar.ts
+import type { ToolbarOptions } from 'frameledger/overlay'
+
+export default {
+  position: 'top',
+  items: [
+    'frame',
+    'peak',
+    'click',
+    {
+      label: 'Switches',
+      panel(element) {
+        const outline = document.createElement('input')
+        outline.type = 'checkbox'
+        outline.onchange = () => document.body.classList.toggle('outlines', outline.checked)
+        element.append(outline, ' Show outlines')
+      }
+    }
+  ],
+  theme: { accent: 'var(--brand)', height: '32px' }
+} satisfies ToolbarOptions
 ```
 
-Only **Cmd+.** or **Ctrl+.** brings it back, so while it is hidden the shortcut works in text fields too. It stays hidden when you reload or open another page in the same tab. The default, `'pill'`, leaves the **Show Frameledger** button. The Vite plugin uses the default.
+With the Vite plugin, name that file: `frameledger({ options: 'src/toolbar.ts' })`. If you attach the toolbar yourself, pass the options in: `attach(start(), options)`.
+
+- **`position`**: `'bottom'` (default) or `'top'`. The toolbar covers that edge of the page, so add padding there if it hides something.
+- **`items`**: what to show, from left to right. Use any of `frame`, `peak`, `jank`, `click`, `wait`, `tasks` and `nav`, mixed with your own content:
+  - A button: `{ label, tip, onClick, panel }`. `panel(element, close)` fills a panel that opens next to the bar. **Escape** or a click outside closes it.
+  - A function that receives an element in the bar and puts anything you like in it.
+
+  `panel` and the function can return a cleanup function. What you add is part of your page, so your own CSS applies to it. If it throws, the error goes to the console and the rest of the toolbar keeps working.
+- **`theme`**: `accent`, `warn`, `bad`, `background`, `surface`, `border`, `text`, `muted`, `font`, `height` and `scheme` (the `color-scheme` for form controls you add; `dark` by default). Each takes a CSS value, including your page's variables.
+- **`whenOff`**: `'pill'` (default) or [`'hidden'`](#hiding-the-toolbar-completely).
+
+The minimized bar shows **Peak**, or your first gauge if you leave Peak out.
+
+For anything else, style these parts with `[data-frameledger]::part(name)`: `bar`, `toggle`, `gauge`, `value`, `button`, `content`, `panel`, `tooltip`, `reset`, `minimize`, and each gauge's own name.
 
 ## Reading the dock
 
