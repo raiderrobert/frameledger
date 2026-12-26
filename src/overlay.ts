@@ -6,9 +6,38 @@ const ms = (n: number | null) =>
   n === null ? "—" : `${n.toFixed(n < 100 ? 1 : 0)} ms`;
 const heat = (n: number, warn = 32, bad = 50) =>
   n >= bad ? "hot" : n >= warn ? "warm" : "";
+const offKey = "frameledger-off";
+const stopped = new WeakSet<Meter>();
 let detachCurrent: (() => void) | undefined;
 
-export function attach(meter: Meter) {
+function savedOff() {
+  try {
+    return sessionStorage.getItem(offKey) === "1";
+  } catch {
+    return undefined;
+  }
+}
+function saveOff(off: boolean) {
+  try {
+    if (off) sessionStorage.setItem(offKey, "1");
+    else sessionStorage.removeItem(offKey);
+  } catch {
+    return;
+  }
+}
+
+export interface ToolbarOptions {
+  /**
+   * What turning the toolbar off leaves on the page. `"pill"` (the default) leaves a button that
+   * turns it back on. `"hidden"` leaves nothing, so only the keyboard shortcut brings it back, and
+   * it stays hidden across page loads in the same tab.
+   */
+  whenOff?: "pill" | "hidden";
+}
+
+/** Shows the toolbar for a meter and returns a function that removes it. */
+export function attach(meter: Meter, options: ToolbarOptions = {}) {
+  const { whenOff = "pill" } = options;
   detachCurrent?.();
   const apple = /Mac|iPhone|iPad/.test(navigator.platform);
   const shortcut = apple ? "⌘ ." : "Ctrl .";
@@ -61,7 +90,6 @@ export function attach(meter: Meter) {
   const tip = add(root, "div");
   tip.id = "tip";
   tip.setAttribute("role", "tooltip");
-  document.body.append(host);
 
   let target: HTMLElement | undefined;
   function position() {
@@ -105,6 +133,7 @@ export function attach(meter: Meter) {
     cell.style.setProperty("--fill", `${Math.min(100, fraction * 100)}%`);
   }
   const live = meter.summary().planned === undefined;
+  const vanishes = live && whenOff === "hidden";
   function draw() {
     const s = meter.summary();
     bar.classList.toggle("paused", !s.active);
@@ -210,20 +239,29 @@ export function attach(meter: Meter) {
   }
   let mode: "open" | "mini" | "off" = "open";
   let timer: number | undefined;
+  let cameFrom: EventTarget | null = null;
+  if (vanishes)
+    host.addEventListener("focusin", (event) => {
+      cameFrom = event.relatedTarget;
+    });
   function display(next: typeof mode) {
     describe();
     const off = next === "off",
       mini = next === "mini";
-    const moveFocus =
-      off && root.activeElement && root.activeElement !== toggle;
-    if (off || mode === "off") meter.setLive(!off);
+    const focused = off ? root.activeElement : null;
+    if (off) {
+      stopped.add(meter);
+      meter.setLive(false);
+    } else if (stopped.delete(meter)) meter.setLive(true);
     mode = next;
     host.dataset.frameledger = mode;
     bar.className = mode;
     bar.classList.toggle("fixed", !live);
     title.textContent = off ? "Show Frameledger" : "Frameledger";
     toggle.dataset.tip = live
-      ? `${off ? "Show" : "Turn off"} Frameledger (${shortcut}). ${off ? "Start a fresh sample." : "It stays off until you turn it back on."}`
+      ? vanishes
+        ? `Hide Frameledger and stop measuring. Press ${shortcut} to bring it back.`
+        : `${off ? "Show" : "Turn off"} Frameledger (${shortcut}). ${off ? "Start a fresh sample." : "It stays off until you turn it back on."}`
       : "Fixed capture";
     toggle.setAttribute(
       "aria-label",
@@ -237,13 +275,24 @@ export function attach(meter: Meter) {
       : "Minimize Frameledger without stopping measurement";
     fold.setAttribute("aria-label", fold.dataset.tip);
     clearInterval(timer);
-    if (moveFocus) toggle.focus();
+    if (off && vanishes) {
+      host.remove();
+      if (focused && cameFrom instanceof HTMLElement)
+        cameFrom.focus({ preventScroll: true });
+      cameFrom = null;
+      return;
+    }
+    if (!host.isConnected) document.body.append(host);
+    if (focused && focused !== toggle) toggle.focus();
     if (!off) {
       draw();
       timer = window.setInterval(draw, 150);
     }
   }
-  const switchMode = () => display(mode === "off" ? "open" : "off");
+  const switchMode = () => {
+    display(mode === "off" ? "open" : "off");
+    if (vanishes) saveOff(mode === "off");
+  };
   toggle.disabled = !live;
   if (live) toggle.onclick = switchMode;
   fold.onclick = () => display(mode === "mini" ? "open" : "mini");
@@ -271,6 +320,7 @@ export function attach(meter: Meter) {
       )
         return;
       if (
+        !(vanishes && mode === "off") &&
         event
           .composedPath()
           .some(
@@ -289,7 +339,17 @@ export function attach(meter: Meter) {
     },
     { signal },
   );
-  display("open");
+  if (vanishes)
+    window.addEventListener(
+      "pageshow",
+      (event) => {
+        const off = savedOff();
+        if (event.persisted && off !== undefined && off !== (mode === "off"))
+          display(off ? "off" : "open");
+      },
+      { signal },
+    );
+  display(vanishes && savedOff() ? "off" : "open");
   function detach() {
     if (detachCurrent === detach) detachCurrent = undefined;
     listeners.abort();
