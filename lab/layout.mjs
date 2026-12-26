@@ -154,12 +154,18 @@ await session("C", async (page) => {
   await host.locator("#fold").click();
   await host.locator("section.mini").waitFor();
   assert.equal(await panel.count(), 0);
+  assert.equal(await focus(), "fold");
   assert.deepEqual(await host.locator(".cell:visible span").allTextContents(), [
     "Click",
   ]);
   assert.equal(await host.locator(".item:visible").count(), 0);
   await shot("custom-minimized");
   await host.locator("#fold").click();
+  await button.click();
+  await page.locator("#mode").click();
+  assert.equal(await panel.count(), 0);
+  assert.equal(await focus(), "mode");
+  await page.keyboard.press("Escape");
   await button.click();
   await page.keyboard.press("Meta+.");
   await host.getByRole("button", { name: "Show Frameledger" }).waitFor();
@@ -241,6 +247,20 @@ await session("C", async (page) => {
   await host.locator("#fold").click();
   assert.equal(await host.locator("#fold").innerText(), "↓");
   await shot("themed-top-minimized");
+  await page.evaluate(() => {
+    const chart = document
+      .querySelector("[data-frameledger]")
+      .shadowRoot.querySelector("canvas");
+    chart.getContext("2d").clearRect(0, 0, 192, 40);
+  });
+  await page.waitForFunction(() =>
+    document
+      .querySelector("[data-frameledger]")
+      .shadowRoot.querySelector("canvas")
+      .getContext("2d")
+      .getImageData(0, 0, 192, 40)
+      .data.some(Boolean),
+  );
   await host.locator("#fold").click();
 
   await page.setViewportSize({ width: 320, height: 568 });
@@ -259,7 +279,11 @@ await session("C", async (page) => {
   await page.keyboard.press("Escape");
   await page.setViewportSize({ width: 1280, height: 800 });
 
-  await show({ items: [] });
+  await show({ items: [], theme: { accent: undefined } });
+  assert.equal(
+    await host.evaluate((el) => el.style.getPropertyValue("--fl-accent")),
+    "",
+  );
   assert.deepEqual(await names(), []);
   await host.locator("#fold").click();
   await host.locator("#fold").click();

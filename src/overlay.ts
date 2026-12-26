@@ -101,7 +101,7 @@ export function attach(meter: Meter, options: ToolbarOptions = {}) {
   );
   host.dataset.position = position;
   for (const [name, value] of Object.entries(theme))
-    host.style.setProperty(`--fl-${name}`, value);
+    if (value !== undefined) host.style.setProperty(`--fl-${name}`, value);
   const root = host.attachShadow({ mode: "open" });
   function add<K extends keyof HTMLElementTagNameMap>(
     parent: ParentNode,
@@ -285,7 +285,12 @@ export function attach(meter: Meter, options: ToolbarOptions = {}) {
     if (!opened) return;
     const { button, panel, content, resize, clean } = opened;
     const focused = document.activeElement;
-    if (!focused || focused === document.body || host.contains(focused))
+    if (
+      !focused ||
+      focused === document.body ||
+      content.contains(focused) ||
+      panel.contains(root.activeElement)
+    )
       button.focus({ preventScroll: true });
     opened = undefined;
     describe();
@@ -321,7 +326,8 @@ export function attach(meter: Meter, options: ToolbarOptions = {}) {
   function draw() {
     const s = meter.summary();
     bar.classList.toggle("paused", !s.active);
-    if (mode === "open") ctx?.clearRect(0, 0, 192, 40);
+    const charted = mode === "open" || lead === "frame";
+    if (charted) ctx?.clearRect(0, 0, 192, 40);
     if (!s.active || s.invalid) {
       const status = live && !s.active ? "Paused" : "Invalid";
       for (const gauge of cells.keys())
@@ -332,10 +338,12 @@ export function attach(meter: Meter, options: ToolbarOptions = {}) {
               ? "Sampling restarts on focus."
               : "Restart the capture.",
         });
-    } else if (mode === "open") {
-      for (const gauge of cells.keys()) show(gauge, read(gauge, s, live));
-      drawChart(s.gaps);
-    } else if (lead) show(lead, read(lead, s, live));
+    } else {
+      for (const gauge of cells.keys())
+        if (mode === "open" || gauge === lead)
+          show(gauge, read(gauge, s, live));
+      if (charted) drawChart(s.gaps);
+    }
     if (target) describe(target);
   }
   function color(name: "accent" | "warn" | "bad", fallback: string) {
